@@ -117,13 +117,19 @@ jobs:
               <foreground android:drawable="@drawable/ic_fg"/>
           </adaptive-icon>
           EOF
-      - name: Use icon.png as the app icon
+      - name: Set the app icon
         run: |
+          res=app/src/main/res
+          mkdir -p $res/drawable-nodpi
           if [ -f icon.png ]; then
-            rm app/src/main/res/drawable/ic_fg.xml
-            mkdir -p app/src/main/res/drawable-nodpi
-            cp icon.png app/src/main/res/drawable-nodpi/ic_fg.png
+            cp icon.png $res/drawable-nodpi/ic_art.png
+            inset=0%
+          else
+            grep -o "const LOGO='data:image/jpeg;base64,[^']*" index.html | sed 's/.*base64,//' | base64 -d > $res/drawable-nodpi/ic_art.jpg
+            test -s $res/drawable-nodpi/ic_art.jpg
+            inset=16%
           fi
+          echo "<inset xmlns:android=\"http://schemas.android.com/apk/res/android\" android:drawable=\"@drawable/ic_art\" android:inset=\"$inset\"/>" > $res/drawable/ic_fg.xml
       - run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:

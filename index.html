@@ -884,7 +884,7 @@ function extras(){const now=performance.now(),dt=Math.min(.1,(now-ersT)/1000),ra
   effects(dt);weather(dt);
   if(race&&v>22)streaks.style.transform='rotate('+(Math.random()*3).toFixed(1)+'deg) scale(1.08)';
   put(streaks,'opacity',String(race?Math.round(Math.max(0,Math.min(1,(v-22)/45))*(boosting?10:9))/10:0));
-  put(ersB,'display',race?'block':'none');const label='BOOST '+Math.round(ers)+'%';if(ersB.dataset.t!==label)ersB.textContent=ersB.dataset.t=label;put(ersB,'background',boosting&&ers>0?'rgb(225, 6, 0)':'rgb(21, 22, 28)');
+  put(ersB,'display',race?'block':'none');const label='BOOST '+Math.round(ers)+'%';if(ersB.dataset.t!==label)ersB.textContent=ersB.dataset.t=label;ersB.dataset.boost=boosting?'on':'off';put(ersB,'background',boosting&&ers>0?'rgb(225, 6, 0)':'rgb(21, 22, 28)');
   gapB.style.display=race&&gm==3&&net?'block':'none';
   if(race&&gm==3&&net){const g=Math.round((prog-net.s)*seg);gapB.textContent=(g>=0?'AHEAD '+g:'BEHIND '+-g)+' m  |  ping '+Math.round(rtt)+' ms'}}
 // particles: sparks, tyre smoke and dust (one draw call each)
@@ -1232,6 +1232,31 @@ const cloth=basic({map:tex(64,160,g=>{g.fillStyle='#d4120c';g.fillRect(0,0,64,16
   flag=new THREE.PlaneGeometry(1.2,3),pole=new THREE.BoxGeometry(.1,5.4,.1),metal_=basic({color:0x3a3f48});
 for(let k=-4;k<=4;k++)for(const s of [-1,1]){const i=(k*9+N)%N,a=P[i],b=P[(i+1)%N],tx=b.x-a.x,tz=b.z-a.z,l=Math.hypot(tx,tz)||1,x0=a.x+tz/l*12.4*s,z0=a.z-tx/l*12.4*s,
   p=new THREE.Mesh(pole,metal_),f=new THREE.Mesh(flag,cloth);p.position.set(x0,2.7,z0);f.position.set(x0,3.8,z0);f.rotation.y=Math.atan2(tx,tz);f.translateZ(.65);f.rotation.y+=Math.PI/2;scene.add(p,f)}}
+
+{ // PBR asphalt with a normal map, clear-coat paint, sun glow and haze
+const lite=cfg.gfx=='perf';
+if(!lite){const S=256,h=new Float32Array(S*S);let seed=11;const rnd_=()=>(seed=seed*16807%2147483647)/2147483647;
+  for(let n=0;n<5200;n++){const x=rnd_()*S|0,y=rnd_()*S|0,r=1+(rnd_()*2|0),a=rnd_();for(let j=-r;j<=r;j++)for(let k=-r;k<=r;k++)if(j*j+k*k<=r*r)h[((y+j+S)%S)*S+(x+k+S)%S]=a}
+  const nm=tex(S,S,g=>{const d=g.createImageData(S,S);for(let y=0;y<S;y++)for(let x=0;x<S;x++){const at_=(a,b)=>h[((b+S)%S)*S+(a+S)%S],nx=(at_(x-1,y)-at_(x+1,y))*1.6,ny=(at_(x,y+1)-at_(x,y-1))*1.6,l=Math.hypot(nx,ny,1),k=(y*S+x)*4;
+    d.data[k]=(nx/l*.5+.5)*255;d.data[k+1]=(ny/l*.5+.5)*255;d.data[k+2]=(1/l*.5+.5)*255;d.data[k+3]=255}g.putImageData(d,0,0)},true);
+  nm.repeat.set(3,3);
+  const pbr=new THREE.MeshStandardMaterial({map:asphaltTex,vertexColors:true,normalMap:nm,normalScale:new THREE.Vector2(.55,.55),roughness:.78,metalness:0,envMapIntensity:.35});
+  scene.traverse(o=>{if(o.isMesh&&o.material===road)o.material=pbr});
+  const coat=new THREE.MeshPhysicalMaterial({roughness:.34,metalness:.2,clearcoat:.8,clearcoatRoughness:.12,envMapIntensity:1.1});coat.color=paint.color;
+  car.traverse(o=>{if(o.isMesh&&o.material===paint)o.material=coat});
+  // sun disc with a soft halo, kept far away in the sky
+  if(MAP!=4){const glow=tex(128,128,g=>{const q=g.createRadialGradient(64,64,0,64,64,64);q.addColorStop(0,'#fffdf2');q.addColorStop(.12,'#fff3c8');q.addColorStop(.35,'#ffdf9a44');q.addColorStop(1,'#ffdf9a00');g.fillStyle=q;g.fillRect(0,0,128,128)});
+    const disc=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,transparent:true,depthWrite:false,fog:false,blending:THREE.AdditiveBlending})),dir=sun.position.clone().sub(sun.target.position).normalize();
+    dir.y=.28;dir.normalize();disc.scale.set(70,70,1);scene.add(disc);setInterval(()=>disc.position.copy(cam.position).addScaledVector(dir,300),50)}}
+// gentle vignette so the middle of the screen reads clearer
+const shade=document.createElement('div');shade.style.cssText='position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 55%,#0000 55%,#0006 100%)';document.querySelector('canvas').after(shade);
+const css=document.createElement('style');css.textContent=`
+button,#flow.on button,#screen.home .row button{border-radius:10px!important;background-image:linear-gradient(180deg,#ffffff26,#ffffff05 45%,#0000)!important;background-color:#12141be6!important;border:1px solid #ffffff4d!important;box-shadow:0 4px 12px #0008,inset 0 1px 0 #ffffff40!important;text-transform:uppercase;letter-spacing:.6px;transition:transform .08s,filter .08s}
+#screen.home .row #go,#screen .row #go,#flow.on #fnext,#flow.on #fmaps button.sel,#screen .row #again,#pedals #gas,#gas{background-color:#d40d07!important;border-color:#ff8a80!important}
+button[data-boost]{border-radius:50%!important}button[data-boost=on]{background-color:#d40d07!important}
+button:active,button.press,.pad button.on{transform:scale(.95);filter:brightness(1.35)}
+.pad button,#flow.on #fprev,#flow.on #fafter{border-radius:50%!important}
+#flow.on #fmaps button{text-transform:none;letter-spacing:0}`;document.head.appendChild(css)}
 </script>
 </body>
 </html>
